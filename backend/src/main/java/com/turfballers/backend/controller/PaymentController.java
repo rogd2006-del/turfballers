@@ -2,7 +2,10 @@ package com.turfballers.backend.controller;
 
 import com.turfballers.backend.dto.PaymentRequestDto;
 import com.turfballers.backend.dto.PaymentResponseDto;
+import com.turfballers.backend.model.User;
 import com.turfballers.backend.service.PaymentService;
+import com.turfballers.backend.service.PlayerService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -20,9 +23,11 @@ import java.util.List;
 public class PaymentController {
 
     private final PaymentService paymentService;
+    private final PlayerService playerService;
 
     @GetMapping
-    public ResponseEntity<List<PaymentResponseDto>> getAllPayments() {
+    public ResponseEntity<List<PaymentResponseDto>> getAllPayments(@AuthenticationPrincipal User user) {
+        if (PlayerService.isPlayer(user)) return ResponseEntity.ok(playerService.payments(user));
         return ResponseEntity.ok(paymentService.getAllPayments());
     }
 

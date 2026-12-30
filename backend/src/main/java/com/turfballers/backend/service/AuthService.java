@@ -3,7 +3,10 @@ package com.turfballers.backend.service;
 import com.turfballers.backend.config.JwtService;
 import com.turfballers.backend.dto.*;
 import com.turfballers.backend.exception.ResourceNotFoundException;
+import com.turfballers.backend.model.Member;
 import com.turfballers.backend.model.User;
+import com.turfballers.backend.repository.MemberRepository;
+import org.springframework.transaction.annotation.Transactional;
 import com.turfballers.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -23,6 +26,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final MemberRepository memberRepository;
 
     /** Authenticate admin and return JWT token */
     public AuthResponse login(LoginRequest request) {
@@ -35,20 +39,31 @@ public class AuthService {
         return buildResponse(token, user, "Login successful");
     }
 
-    /** Register a new admin */
+    /** Register a new player account and its member record */
+    @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new IllegalArgumentException("Email already registered: " + request.getEmail());
         }
+        // Emails are not verified, so never hand an existing member's history to a new sign-up
+        if (memberRepository.existsByEmail(request.getEmail())) {
+            throw new IllegalArgumentException("This email already belongs to a member. Please contact the admin.");
+        }
         String name = (request.getFullName() != null && !request.getFullName().isBlank())
-            ? request.getFullName() : "Administrator";
+            ? request.getFullName() : "Player";
         User user = User.builder()
             .email(request.getEmail())
             .password(passwordEncoder.encode(request.getPassword()))
             .fullName(name)
-            .role("ADMIN")
+            .role("USER")
             .build();
         userRepository.save(user);
+        memberRepository.save(Member.builder()
+            .email(user.getEmail())
+            .fullName(user.getFullName())
+            .phone("")
+            .membershipPlan(Member.MembershipPlan.BASIC)
+            .build());
         String token = jwtService.generateToken(user);
         return buildResponse(token, user, "Registration successful");
     }
@@ -88,6 +103,9 @@ public class AuthService {
             .email(user.getEmail())
             .fullName(user.getFullName())
             .role(user.getRole())
+            .memberId("USER".equals(user.getRole())
+                ? memberRepository.findByEmail(user.getEmail()).map(Member::getId).orElse(null)
+                : null)
             .avatarUrl(user.getAvatarUrl())
             .message(message)
             .build();

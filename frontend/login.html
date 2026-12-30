@@ -39,7 +39,7 @@
         <!-- LOGIN FORM -->
         <div id="loginPanel">
           <h2>Welcome back 👋</h2>
-          <p class="subtitle">Sign in to access your admin dashboard</p>
+          <p class="subtitle">Sign in to your account</p>
 
           <div class="login-error" id="loginError"></div>
 
@@ -178,9 +178,9 @@
     try {
       const res = await API.auth.login({ email, password });
       Auth.setToken(res.token);
-      Auth.setUser({ email: res.email, fullName: res.fullName, role: res.role, avatarUrl: res.avatarUrl });
+      Auth.setUser({ email: res.email, fullName: res.fullName, role: res.role, memberId: res.memberId, avatarUrl: res.avatarUrl });
       Toast.success('Welcome back, ' + res.fullName + '!');
-      setTimeout(() => { window.location.href = 'index.html'; }, 600);
+      setTimeout(() => { window.location.href = Auth.isPlayer() ? 'bookings.html' : 'index.html'; }, 600);
     } catch (err) {
       errEl.textContent = err.message || 'Login failed. Please try again.';
       errEl.classList.add('show');
@@ -220,9 +220,9 @@
     try {
       const res = await API.auth.register({ email, password, fullName });
       Auth.setToken(res.token);
-      Auth.setUser({ email: res.email, fullName: res.fullName, role: res.role, avatarUrl: res.avatarUrl });
+      Auth.setUser({ email: res.email, fullName: res.fullName, role: res.role, memberId: res.memberId, avatarUrl: res.avatarUrl });
       Toast.success('Account created! Welcome, ' + res.fullName + '!');
-      setTimeout(() => { window.location.href = 'index.html'; }, 600);
+      setTimeout(() => { window.location.href = Auth.isPlayer() ? 'bookings.html' : 'index.html'; }, 600);
     } catch (err) {
       errEl.textContent = err.message || 'Registration failed. Please try again.';
       errEl.classList.add('show');

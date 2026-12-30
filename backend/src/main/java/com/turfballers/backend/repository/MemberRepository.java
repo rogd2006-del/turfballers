@@ -16,6 +16,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     boolean existsByEmail(String email);
 
+    java.util.Optional<Member> findByEmail(String email);
+
     long countByStatus(Member.MemberStatus status);
 
     /** Search members by name/email/phone, optionally filtered by status */

@@ -15,6 +15,8 @@ public class AuthResponse {
     private String email;
     private String fullName;
     private String role;
+    /** Member record of a player account; null for admins */
+    private Long memberId;
     private String avatarUrl;
     private String message;
 }

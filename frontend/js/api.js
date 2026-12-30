@@ -24,6 +24,9 @@ const Auth = {
 
   isAuthenticated: () => !!localStorage.getItem('tb_token'),
 
+  // Player accounts see only their own records; the server enforces this
+  isPlayer: () => Auth.getUser()?.role === 'USER',
+
   logout: () => {
     Auth.removeToken();
     Auth.removeUser();
@@ -270,6 +273,10 @@ const MockStore = {
         this.saveDB(db);
         return { message: 'Member deleted' };
       }
+    }
+
+    if (pathOnly === '/bookings/calendar') {
+      return db.bookings.filter(b => b.bookingDate >= queryParams.start && b.bookingDate <= queryParams.end);
     }
 
     // 4. Bookings
@@ -662,6 +669,14 @@ function populateSidebarUser() {
 
 /** Init sidebar (attach logout button, mobile toggle, etc.) */
 function initSidebar() {
+  if (Auth.isPlayer()) {
+    const allowed = ['bookings.html', 'payments.html'];
+    const page = window.location.pathname.split('/').pop().replace(/\.html$/, '') || 'index';
+    if (!allowed.includes(page + '.html')) window.location.replace('bookings.html');
+    document.querySelectorAll('.nav-item').forEach(item => {
+      if (!allowed.includes(item.getAttribute('href'))) item.style.display = 'none';
+    });
+  }
   populateSidebarUser();
   setActiveNav();
   const logoutBtn = document.getElementById('logoutBtn');

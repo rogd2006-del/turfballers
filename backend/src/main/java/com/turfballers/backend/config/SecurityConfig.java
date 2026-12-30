@@ -3,6 +3,7 @@ package com.turfballers.backend.config;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -51,7 +52,13 @@ public class SecurityConfig {
                     "/*.html",
                     "/favicon.ico"
                 ).permitAll()
-                // All other API calls require authentication
+                // Any signed-in account (player data is filtered to the owner)
+                .requestMatchers("/api/auth/**").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/bookings", "/api/bookings/*", "/api/payments").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/bookings").authenticated()
+                .requestMatchers(HttpMethod.PATCH, "/api/bookings/*/cancel").authenticated()
+                // Everything else in the API is admin only
+                .requestMatchers("/api/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .sessionManagement(session ->

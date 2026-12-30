@@ -120,6 +120,10 @@ initSidebar();
 let allPayments = [], allMembers = [];
 
 async function loadMembers() {
+  if (Auth.isPlayer()) {
+    document.getElementById('addPaymentBtn').style.display = 'none';
+    return;
+  }
   try {
     const data = await API.members.getAll({ size: 200 });
     allMembers = data.content || data || [];
