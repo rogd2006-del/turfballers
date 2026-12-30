@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Payments – TURF-BALLERS</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+<main id="page">
+  <div class="stats-grid mb-24">
+    <div class="stat-card"><div class="stat-icon green">💰</div><div class="stat-info"><div class="stat-label">Total collected</div><div class="stat-value" id="collected">—</div></div></div>
+    <div class="stat-card"><div class="stat-icon orange">⏳</div><div class="stat-info"><div class="stat-label">Pending amount</div><div class="stat-value" id="pending">—</div></div></div>
+  </div>
+  <div class="table-toolbar">
+    <div class="input-group"><span class="input-icon">🔍</span><input class="form-control" id="search" placeholder="Search customer, booking or transaction ref…" aria-label="Search"/></div>
+    <select class="form-control" id="method" style="width:180px" aria-label="Method">
+      <option value="">All Methods</option><option value="CASH">Cash</option><option value="UPI">UPI</option>
+      <option value="CARD">Card</option><option value="BANK_TRANSFER">Bank transfer</option><option value="OTHER">Other</option>
+    </select>
+  </div>
+  <div class="table-container card"><table>
+    <thead><tr><th>ID</th><th>Date</th><th>Customer</th><th>Booking</th><th>Type</th><th>Method</th><th>Amount</th><th>Reference</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="pagination" id="pages"></div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+adminLayout('Payments', 'Recorded by the admin. Corrections are made with refunds.', '<button class="btn btn-primary" id="add">➕ Record Payment</button>');
+let page = 0;
+const $ = id => document.getElementById(id);
+
+function load() {
+  fillTable($('rows'), 9, async () => {
+    const result = await API.get('/payments', { search: $('search').value, method: $('method').value, page });
+    pager($('pages'), result, p => { page = p; load(); });
+    return result.content;
+  }, p => `<tr><td class="text-muted">${p.id}</td><td>${fmtDate(p.paidOn)}</td><td class="fw-600">${esc(p.memberName)}</td>
+    <td>${esc(p.bookingReference)}</td><td>${badge(p.type)}</td><td>${esc(label(p.method))}</td>
+    <td class="fw-600 ${p.type === 'REFUND' ? 'text-danger' : 'text-accent'}">${p.type === 'REFUND' ? '−' : ''}${money(p.amount)}</td>
+    <td class="text-muted">${esc(p.referenceNumber || '—')}</td>
+    <td><button class="btn btn-secondary btn-sm" data-action="receipt" data-id="${p.id}">Receipt</button></td></tr>`, 'No payments found');
+  API.get('/dashboard/stats').then(s => {
+    $('collected').textContent = money(s.amountCollected);
+    $('pending').textContent = money(s.pendingPayments);
+  }).catch(e => toast(e.message, 'error'));
+}
+
+async function pickBooking() {
+  try {
+    const result = await API.get('/bookings', { size: 200 });
+    const open = result.content.filter(b => !['CANCELLED', 'REJECTED'].includes(b.status) && b.paid < b.amount);
+    if (!open.length) return toast('No bookings are waiting for payment', 'warning');
+    formModal('Record payment',
+      select('bookingId', 'Booking', open.map(b => [b.id, `${b.reference} · ${b.memberName} · ${fmtDate(b.date)} · due ${money(b.amount - b.paid)}`])),
+      'Continue', async data => {
+        const booking = open.find(b => b.id === Number(data.bookingId));
+        setTimeout(() => paymentForm(booking, 'PAYMENT', load));
+      });
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+actions($('rows'), { receipt: id => busy(null, () => showReceipt(id)) });
+$('add').onclick = pickBooking;
+$('search').oninput = debounce(() => { page = 0; load(); });
+$('method').onchange = () => { page = 0; load(); };
+load();
+</script>
+</body>
+</html>

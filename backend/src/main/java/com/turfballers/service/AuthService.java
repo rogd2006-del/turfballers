@@ -58,6 +58,10 @@ public class AuthService {
         if (!encoder.matches(request.currentPassword(), admin.passwordHash)) {
             throw ApiException.badRequest("Current password is incorrect");
         }
+        // BCrypt reads at most 72 bytes, which is fewer than 72 characters for some alphabets
+        if (request.newPassword().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw ApiException.badRequest("New password is too long");
+        }
         admin.passwordHash = encoder.encode(request.newPassword());
         admin.tokenVersion++;
         support.log("PASSWORD_CHANGE", "ADMIN", admin.id, null);

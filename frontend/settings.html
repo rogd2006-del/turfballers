@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Settings – TURF-BALLERS</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+<main id="page">
+  <div class="grid-2 mb-24">
+    <div class="card card-body"><h3 class="mb-16">Turf, slots and rates</h3><form id="settings"><div class="table-message">Loading…</div></form></div>
+    <div class="card card-body"><h3 class="mb-16">Change password</h3>
+      <form id="password">
+        <div class="form-group"><label class="form-label" for="currentPassword">Current password</label>
+          <input class="form-control" type="password" id="currentPassword" required autocomplete="current-password"/></div>
+        <div class="form-group"><label class="form-label" for="newPassword">New password (12+ characters)</label>
+          <input class="form-control" type="password" id="newPassword" required minlength="12" maxlength="72" autocomplete="new-password"/></div>
+        <button class="btn btn-primary" type="submit">Change password</button>
+      </form>
+    </div>
+  </div>
+  <div class="card"><div class="card-header"><h3>Recent activity</h3></div><div class="table-container"><table>
+    <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Details</th></tr></thead><tbody id="activity"></tbody>
+  </table></div></div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+adminLayout('Settings', 'Turf configuration and security');
+const form = document.getElementById('settings');
+
+async function loadSettings() {
+  try {
+    const s = await API.get('/settings');
+    const num = (name, text, value, attrs = 'step="0.01" min="0"') => field(name, text, `type="number" required ${attrs}`, value);
+    const time = (name, text, value) => field(name, text, 'type="time" required', value.slice(0, 5));
+    form.innerHTML = `${field('turfName', 'Turf name', 'type="text" required maxlength="100"', s.turfName)}
+      <div class="grid-2">${time('openTime', 'Opens', s.openTime)}${time('closeTime', 'Closes', s.closeTime)}
+      ${num('slotMinutes', 'Slot length (minutes)', s.slotMinutes, 'min="15" max="240" step="15"')}
+      ${num('maxDaysAhead', 'Public booking window (days)', s.maxDaysAhead, 'min="1" max="365" step="1"')}
+      ${num('weekdayRate', 'Weekday rate per hour (₹)', s.weekdayRate)}${num('peakRate', 'Evening rate per hour (₹)', s.peakRate)}
+      ${time('peakStart', 'Evening rate starts', s.peakStart)}${num('weekendRate', 'Weekend rate per hour (₹)', s.weekendRate)}</div>
+      <button class="btn btn-primary" type="submit">Save settings</button>`;
+  } catch (e) { form.innerHTML = `<div class="table-message">${esc(e.message)}</div>`; }
+}
+
+function loadActivity() {
+  fillTable(document.getElementById('activity'), 5, () => API.get('/activity'),
+    a => `<tr><td class="text-muted">${esc(a.at.slice(0, 19).replace('T', ' '))}</td><td>${esc(a.actor)}</td><td>${esc(label(a.action))}</td>
+      <td>${esc(a.entityType)} ${a.entityId ?? ''}</td><td class="text-muted text-sm">${esc(a.details || '')}</td></tr>`, 'No activity yet');
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  busy(form.querySelector('[type=submit]'), async () => {
+    await API.put('/settings', Object.fromEntries(new FormData(form)));
+    toast('Settings saved');
+    loadActivity();
+  });
+});
+
+document.getElementById('password').addEventListener('submit', e => {
+  e.preventDefault();
+  busy(e.target.querySelector('[type=submit]'), async () => {
+    await API.post('/auth/change-password', {
+      currentPassword: document.getElementById('currentPassword').value,
+      newPassword: document.getElementById('newPassword').value
+    });
+    Auth.clear();
+    toast('Password changed. Please sign in again.');
+    setTimeout(() => window.location.href = 'login.html', 1500);
+  });
+});
+
+loadSettings();
+loadActivity();
+</script>
+</body>
+</html>

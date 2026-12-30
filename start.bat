@@ -1,15 +1,15 @@
 @echo off
-title Turf-Ballers Server
-echo ========================================================
-echo               ⚽ Turf-Ballers Web Server
-echo ========================================================
-echo Starting local web server on http://localhost:3000 ...
-echo.
-start /b powershell -ExecutionPolicy Bypass -File "%~dp0serve.ps1" -Port 3000
-timeout /t 2 /nobreak >nul
-echo Opening Turf-Ballers in your browser...
+title Turf-Ballers
+if not exist "%~dp0.env.local" (
+  echo First run: run scripts\setup-local.ps1 before this file. See README.md.
+  pause
+  exit /b 1
+)
+echo Starting MySQL, the backend (port 8080) and the website (port 3000)...
+start "Turf-Ballers MySQL" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start-mysql.ps1"
+timeout /t 8 /nobreak >nul
+start "Turf-Ballers backend" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start-backend.ps1"
+start "Turf-Ballers website" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve.ps1" -Port 3000
+timeout /t 25 /nobreak >nul
 start http://localhost:3000/login.html
-echo.
-echo Website running at: http://localhost:3000
-echo Press Ctrl+C in this window or close it to stop the server.
-powershell -Command "while($true){ Start-Sleep -Seconds 1 }"
+echo Close the three server windows to stop.

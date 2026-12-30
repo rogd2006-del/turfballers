@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Book the turf – TURF-BALLERS</title>
+  <meta name="description" content="Request a one-hour slot on the TURF-BALLERS football turf."/>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+<div class="public-wrap">
+  <header class="mb-24"><h1>⚽ TURF-BALLERS</h1><p class="text-muted">Request a slot. No account needed; we confirm every request.</p></header>
+
+  <div class="card">
+    <h3 class="mb-16">1. Pick a date and time</h3>
+    <div class="form-group"><label class="form-label" for="date">Date</label><input class="form-control" type="date" id="date" style="max-width:220px"/></div>
+    <div class="slots-timeline" id="slots" role="group" aria-label="Available slots"><div class="table-message">Loading…</div></div>
+  </div>
+
+  <div class="card">
+    <h3 class="mb-16">2. Your details</h3>
+    <form id="bookForm">
+      <p class="mb-16" id="chosen">No slot selected.</p>
+      <div class="form-group"><label class="form-label" for="name">Name</label><input class="form-control" id="name" required minlength="2" maxlength="100" autocomplete="name"/></div>
+      <div class="grid-2">
+        <div class="form-group"><label class="form-label" for="phone">Mobile number</label><input class="form-control" id="phone" type="tel" required maxlength="25" autocomplete="tel"/></div>
+        <div class="form-group"><label class="form-label" for="email">Email (optional)</label><input class="form-control" id="email" type="email" maxlength="190" autocomplete="email"/></div>
+      </div>
+      <input class="hp-field" type="text" id="website" tabindex="-1" autocomplete="off" aria-hidden="true"/>
+      <button class="btn btn-primary" type="submit" id="submit" disabled>Request booking</button>
+    </form>
+    <div class="single-turf-banner mt-16 hidden" id="done" role="status"></div>
+  </div>
+
+  <div class="card">
+    <h3 class="mb-16">Check a request</h3>
+    <form id="statusForm">
+      <div class="grid-2">
+        <div class="form-group"><label class="form-label" for="reference">Booking reference</label><input class="form-control" id="reference" required maxlength="16" placeholder="TB-XXXXXXXX"/></div>
+        <div class="form-group"><label class="form-label" for="statusPhone">Mobile number used</label><input class="form-control" id="statusPhone" type="tel" required maxlength="25"/></div>
+      </div>
+      <button class="btn btn-secondary" type="submit">Check status</button>
+    </form>
+    <p class="mt-16" id="result" role="status"></p>
+  </div>
+  <p class="text-muted text-sm"><a class="text-muted" href="login.html">Admin login</a></p>
+</div>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let chosen = null;
+
+function choose(slot) {
+  chosen = slot;
+  document.querySelectorAll('#slots .slot-block').forEach(el => el.classList.toggle('selected', !!slot && el.dataset.id === slot.startTime));
+  $('chosen').textContent = slot ? `${fmtDate($('date').value)}, ${fmtTime(slot.startTime)} – ${fmtTime(slot.endTime)} · ${money(slot.price)}` : 'No slot selected.';
+  $('submit').disabled = !slot;
+}
+
+async function loadSlots() {
+  choose(null);
+  $('slots').innerHTML = '<div class="table-message">Loading…</div>';
+  try {
+    const slots = await API.get('/public/availability', { date: $('date').value });
+    $('slots').innerHTML = slots.length ? slots.map(s => `<button type="button" class="slot-block ${s.available ? 'available' : 'taken'}" data-action="pick" data-id="${s.startTime}" ${s.available ? '' : 'disabled'}>
+      <div class="slot-time"><span>${fmtTime(s.startTime)}</span></div>
+      <div class="slot-status-info">${s.available ? money(s.price) : 'Not available'}</div></button>`).join('')
+      : '<div class="table-message">No slots on this date.</div>';
+    actions.slots = slots;
+  } catch (e) {
+    $('slots').innerHTML = `<div class="table-message">${esc(e.message)}</div>`;
+  }
+}
+actions($('slots'), { pick: start => { $('done').classList.add('hidden'); choose(actions.slots.find(s => s.startTime === start)); } });
+
+$('bookForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!chosen) return;
+  busy($('submit'), async () => {
+    const booking = await API.post('/public/bookings', {
+      name: $('name').value.trim(), phone: $('phone').value.trim(), email: $('email').value.trim() || null,
+      date: $('date').value, startTime: chosen.startTime, website: $('website').value
+    });
+    $('done').classList.remove('hidden');
+    $('done').innerHTML = `<div><strong>Request sent. Your reference is ${esc(booking.reference)}</strong><br>
+      It is waiting for approval. Keep the reference to check its status.</div>`;
+    $('reference').value = booking.reference;
+    $('statusPhone').value = $('phone').value;
+    await loadSlots();
+  }).then(() => { $('submit').disabled = !chosen; });
+});
+
+$('statusForm').addEventListener('submit', e => {
+  e.preventDefault();
+  busy(e.target.querySelector('button'), async () => {
+    $('result').textContent = 'Checking…';
+    try {
+      const b = await API.post('/public/bookings/status', { reference: $('reference').value.trim(), phone: $('statusPhone').value.trim() });
+      $('result').innerHTML = `${badge(b.status)} &nbsp;${esc(b.reference)} · ${fmtDate(b.date)}, ${fmtTime(b.startTime)} – ${fmtTime(b.endTime)} · ${money(b.amount)}`;
+    } catch (err) {
+      $('result').textContent = err.message;
+    }
+  });
+});
+
+(async () => {
+  try {
+    const info = await API.get('/public/info');
+    $('date').min = $('date').value = info.today;
+    $('date').max = info.lastDate;
+  } catch (e) {
+    $('date').value = today();
+  }
+  $('date').onchange = loadSlots;
+  loadSlots();
+})();
+</script>
+</body>
+</html>

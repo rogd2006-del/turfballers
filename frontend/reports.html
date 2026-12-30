@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Reports – TURF-BALLERS</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+<main id="page">
+  <div class="table-toolbar">
+    <select class="form-control" id="period" style="width:160px" aria-label="Period">
+      <option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
+    </select>
+    <input class="form-control" type="date" id="date" style="width:170px" aria-label="Date"/>
+    <button class="btn btn-secondary" id="pdf">⬇️ PDF</button>
+    <button class="btn btn-secondary" id="xlsx">⬇️ Excel</button>
+  </div>
+  <div class="stats-grid" id="stats"></div>
+  <div class="card mb-24"><div class="card-header"><h3>Bookings</h3></div><div class="table-container"><table>
+    <thead><tr><th>Reference</th><th>Customer</th><th>Date</th><th>Time</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead>
+    <tbody id="bookings"></tbody></table></div></div>
+  <div class="grid-2">
+    <div class="card"><div class="card-header"><h3>Payments received</h3></div><div class="table-container"><table>
+      <thead><tr><th>Date</th><th>Booking</th><th>Type</th><th>Amount</th></tr></thead><tbody id="payments"></tbody></table></div></div>
+    <div class="card"><div class="card-header"><h3>Expenses</h3></div><div class="table-container"><table>
+      <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th></tr></thead><tbody id="expenses"></tbody></table></div></div>
+  </div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+adminLayout('Reports', 'Daily, weekly and monthly');
+const $ = id => document.getElementById(id);
+const stat = (name, value) => `<div class="stat-card"><div class="stat-info"><div class="stat-label">${name}</div><div class="stat-value">${value}</div></div></div>`;
+const fill = (id, cols, items, render) => $(id).innerHTML = items.length ? items.map(render).join('') : row(cols, 'Nothing in this period');
+
+async function load() {
+  $('stats').innerHTML = '<div class="table-message">Loading…</div>';
+  try {
+    const r = await API.get('/reports/' + $('period').value, { date: $('date').value });
+    $('subtitle').textContent = r.from === r.to ? fmtDate(r.from) : `${fmtDate(r.from)} – ${fmtDate(r.to)}`;
+    $('stats').innerHTML = stat('Bookings', r.bookings) + stat('Booking value', money(r.bookingValue))
+      + stat('Collected', money(r.amountCollected)) + stat('Pending', money(r.pendingPayments))
+      + stat('Expenses', money(r.expenses)) + stat('Net income', money(r.netIncome))
+      + stat('Present / absent', `${r.present} / ${r.absent}`) + stat('Cancellations', r.cancellations);
+    fill('bookings', 8, r.bookingList, b => `<tr><td>${esc(b.reference)}</td><td>${esc(b.memberName)}</td><td>${fmtDate(b.date)}</td>
+      <td>${fmtTime(b.startTime)}</td><td>${money(b.amount)}</td><td>${money(b.paid)}</td><td>${money(b.balance)}</td><td>${badge(b.status)}</td></tr>`);
+    fill('payments', 4, r.paymentList, p => `<tr><td>${fmtDate(p.paidOn)}</td><td>${esc(p.bookingReference)}</td><td>${badge(p.type)}</td><td>${money(p.amount)}</td></tr>`);
+    fill('expenses', 4, r.expenseList, e => `<tr><td>${fmtDate(e.date)}</td><td>${esc(e.description)}</td><td>${badge(e.category)}</td><td>${money(e.amount)}</td></tr>`);
+  } catch (e) {
+    $('stats').innerHTML = `<div class="table-message">${esc(e.message)}</div>`;
+  }
+}
+
+['pdf', 'xlsx'].forEach(format => $(format).onclick = e => busy(e.target, () =>
+  API.download(`/reports/${$('period').value}?format=${format}&date=${$('date').value}`)));
+$('date').value = today();
+$('period').onchange = $('date').onchange = load;
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Members – TURF-BALLERS</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+<main id="page">
+  <div class="table-toolbar">
+    <div class="input-group"><span class="input-icon">🔍</span><input class="form-control" id="search" placeholder="Search name, mobile or email…" aria-label="Search"/></div>
+    <select class="form-control" id="status" style="width:160px" aria-label="Status">
+      <option value="">All Status</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+    </select>
+  </div>
+  <div class="table-container card"><table>
+    <thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>Email</th><th>Plan</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="pagination" id="pages"></div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+adminLayout('Members', 'Customers of the turf', '<button class="btn btn-primary" id="add">➕ Add Member</button>');
+let page = 0, current = [];
+
+function load() {
+  fillTable(document.getElementById('rows'), 8, async () => {
+    const result = await API.get('/members', { search: document.getElementById('search').value, status: document.getElementById('status').value, page });
+    current = result.content;
+    document.getElementById('subtitle').textContent = `${result.totalElements} members`;
+    pager(document.getElementById('pages'), result, p => { page = p; load(); });
+    return current;
+  }, m => `<tr><td class="text-muted">${m.id}</td><td class="fw-600">${esc(m.fullName)}</td><td>${esc(m.phone)}</td><td>${esc(m.email || '—')}</td>
+      <td>${badge(m.membershipPlan)}</td><td>${fmtDate(m.registeredOn)}</td><td>${badge(m.status)}</td>
+      <td><div class="row-actions">
+        <button class="btn btn-secondary btn-sm" data-action="view" data-id="${m.id}">View</button>
+        <button class="btn btn-secondary btn-sm" data-action="edit" data-id="${m.id}">Edit</button>
+        ${m.status === 'ACTIVE'
+          ? `<button class="btn btn-danger btn-sm" data-action="deactivate" data-id="${m.id}">Deactivate</button>`
+          : `<button class="btn btn-secondary btn-sm" data-action="activate" data-id="${m.id}">Reactivate</button>`}
+      </div></td></tr>`, 'No members found');
+}
+
+function memberForm(m = {}) {
+  formModal(m.id ? 'Edit member' : 'Add member',
+    `${field('fullName', 'Full name', 'type="text" required maxlength="100"', m.fullName)}
+     <div class="grid-2">${field('phone', 'Mobile number', 'type="tel" required maxlength="25"', m.phone)}
+     ${field('email', 'Email (optional)', 'type="email" maxlength="190"', m.email || '')}</div>
+     <div class="grid-2">${select('membershipPlan', 'Plan', ['BASIC', 'STANDARD', 'VIP'], m.membershipPlan || 'BASIC')}
+     ${select('status', 'Status', ['ACTIVE', 'INACTIVE'], m.status || 'ACTIVE')}</div>
+     ${field('notes', 'Notes', 'type="text" maxlength="500"', m.notes || '')}`,
+    'Save', async data => {
+      if (m.id) await API.put('/members/' + m.id, data); else await API.post('/members', data);
+      toast('Member saved');
+      load();
+    });
+}
+
+async function view(id) {
+  try {
+    const d = await API.get('/members/' + id);
+    const m = d.member;
+    modal(m.fullName, `
+      <div class="detail-grid"><div>Mobile: <strong>${esc(m.phone)}</strong></div><div>Email: ${esc(m.email || '—')}</div>
+      <div>Status: ${badge(m.status)}</div><div>Registered: ${fmtDate(m.registeredOn)}</div>
+      <div>Total paid: <strong>${money(d.totalPaid)}</strong></div><div>Outstanding: <strong>${money(d.outstanding)}</strong></div></div>
+      ${m.notes ? `<p class="text-muted mb-16">${esc(m.notes)}</p>` : ''}
+      <h4>Booking history</h4><div class="table-container"><table><thead><tr><th>Date</th><th>Time</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+      ${d.bookings.map(b => `<tr><td>${fmtDate(b.date)}</td><td>${fmtTime(b.startTime)}</td><td>${money(b.amount)}</td><td>${badge(b.status)}</td></tr>`).join('') || row(4, 'No bookings')}
+      </tbody></table></div>
+      <h4 class="mt-16">Payment history</h4><div class="table-container"><table><thead><tr><th>Date</th><th>Booking</th><th>Type</th><th>Amount</th></tr></thead><tbody>
+      ${d.payments.map(p => `<tr><td>${fmtDate(p.paidOn)}</td><td>${esc(p.bookingReference)}</td><td>${badge(p.type)}</td><td>${money(p.amount)}</td></tr>`).join('') || row(4, 'No payments')}
+      </tbody></table></div>`);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+const find = id => current.find(m => m.id === Number(id));
+actions(document.getElementById('rows'), {
+  view,
+  edit: id => memberForm(find(id)),
+  deactivate: (id, button) => {
+    if (confirm(`Deactivate ${find(id).fullName}? Their history is kept.`)) {
+      busy(button, async () => { await API.del('/members/' + id); toast('Member deactivated'); load(); });
+    }
+  },
+  activate: (id, button) => busy(button, async () => {
+    await API.put('/members/' + id, { ...find(id), status: 'ACTIVE' });
+    toast('Member reactivated'); load();
+  })
+});
+document.getElementById('add').onclick = () => memberForm();
+document.getElementById('search').oninput = debounce(() => { page = 0; load(); });
+document.getElementById('status').onchange = () => { page = 0; load(); };
+load();
+</script>
+</body>
+</html>

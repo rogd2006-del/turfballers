@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Attendance – TURF-BALLERS</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+<main id="page">
+  <div class="table-toolbar">
+    <label class="text-muted" for="from">From</label><input class="form-control" type="date" id="from" style="width:170px"/>
+    <label class="text-muted" for="to">To</label><input class="form-control" type="date" id="to" style="width:170px"/>
+  </div>
+  <div class="table-container card"><table>
+    <thead><tr><th>Date</th><th>Time</th><th>Booking</th><th>Customer</th><th>Status</th><th>Notes</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+adminLayout('Attendance', 'One record per booking', '<button class="btn btn-primary" id="add">✅ Mark Attendance</button>');
+let current = [];
+const $ = id => document.getElementById(id);
+
+function load() {
+  fillTable($('rows'), 7, async () => {
+    current = await API.get('/attendance', { from: $('from').value, to: $('to').value });
+    const present = current.filter(a => a.status === 'PRESENT').length;
+    $('subtitle').textContent = `${present} present · ${current.length - present} absent`;
+    return current;
+  }, a => `<tr><td>${fmtDate(a.date)}</td><td>${fmtTime(a.startTime)}</td><td>${esc(a.bookingReference)}</td>
+    <td class="fw-600">${esc(a.memberName)}</td><td>${badge(a.status)}</td><td class="text-muted">${esc(a.notes || '—')}</td>
+    <td><button class="btn btn-secondary btn-sm" data-action="edit" data-id="${a.id}">Correct</button></td></tr>`, 'No attendance recorded');
+}
+
+async function mark() {
+  try {
+    const [bookings, marked] = await Promise.all([API.get('/bookings', { to: today(), size: 200 }), API.get('/attendance')]);
+    const done = new Set(marked.map(a => a.bookingId));
+    const open = bookings.content.filter(b => ['CONFIRMED', 'COMPLETED'].includes(b.status) && !done.has(b.id));
+    if (!open.length) return toast('Every past and current booking already has attendance', 'warning');
+    formModal('Mark attendance',
+      select('bookingId', 'Booking', open.map(b => [b.id, `${fmtDate(b.date)} ${fmtTime(b.startTime)} · ${b.memberName} · ${b.reference}`]))
+      + select('status', 'Attendance', ['PRESENT', 'ABSENT']) + field('notes', 'Notes', 'type="text" maxlength="500"'),
+      'Save', async data => {
+        await API.post('/attendance', { ...data, bookingId: Number(data.bookingId) });
+        toast('Attendance saved');
+        load();
+      });
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+actions($('rows'), {
+  edit: id => {
+    const a = current.find(x => x.id === Number(id));
+    formModal(`Correct · ${a.bookingReference}`,
+      select('status', 'Attendance', ['PRESENT', 'ABSENT'], a.status) + field('notes', 'Notes', 'type="text" maxlength="500"', a.notes || ''),
+      'Save', async data => {
+        await API.put('/attendance/' + a.id, { ...data, bookingId: a.bookingId });
+        toast('Attendance corrected');
+        load();
+      });
+  }
+});
+$('add').onclick = mark;
+$('from').onchange = $('to').onchange = load;
+load();
+</script>
+</body>
+</html>

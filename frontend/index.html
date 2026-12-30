@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard – TURF-BALLERS</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main id="page">
+  <div class="single-turf-banner">
+    <span class="single-turf-badge">Facility</span>
+    <span><strong>TURF-BALLERS Sports Ground</strong> &nbsp;•&nbsp; Single facility overview &amp; live stats</span>
+  </div>
+  <div class="stats-grid" id="stats"><div class="table-message">Loading…</div></div>
+  <div class="grid-2 mb-24">
+    <div class="chart-card"><h3>Collected vs expenses · last 14 days</h3><div class="chart-box"><canvas id="daily"></canvas></div></div>
+    <div class="chart-card"><h3>Collected vs expenses · last 6 months</h3><div class="chart-box"><canvas id="monthly"></canvas></div></div>
+    <div class="chart-card"><h3>Confirmed bookings · last 14 days</h3><div class="chart-box"><canvas id="trend"></canvas></div></div>
+    <div class="chart-card"><h3>Money collected by method</h3><div class="chart-box"><canvas id="methods"></canvas></div></div>
+  </div>
+  <div class="card mb-24">
+    <div class="card-header"><h3>📅 Recent bookings</h3><a class="btn btn-secondary btn-sm" href="bookings.html">View All →</a></div>
+    <div class="table-container"><table>
+      <thead><tr><th>Reference</th><th>Customer</th><th>Date</th><th>Time</th><th>Amount</th><th>Status</th><th>Payment</th></tr></thead>
+      <tbody id="recent"></tbody>
+    </table></div>
+  </div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+adminLayout('Dashboard', new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+  '<a class="btn btn-primary btn-sm" href="bookings.html">➕ New Booking</a>');
+
+const card = (icon, color, name, value, sub = '') => `<div class="stat-card"><div class="stat-icon ${color}">${icon}</div>
+  <div class="stat-info"><div class="stat-label">${name}</div><div class="stat-value">${value}</div><div class="stat-sub">${sub}</div></div></div>`;
+
+const gridColor = 'rgba(255,255,255,0.05)';
+function chart(id, type, labels, datasets, moneyAxis) {
+  if (!window.Chart) { document.getElementById(id).parentElement.textContent = 'Chart library could not be loaded.'; return; }
+  const scales = type === 'doughnut' ? {} : {
+    x: { ticks: { color: '#64748b' }, grid: { color: gridColor } },
+    y: { beginAtZero: true, ticks: { color: '#64748b', precision: 0, callback: v => moneyAxis ? '₹' + v : v }, grid: { color: gridColor } }
+  };
+  new Chart(document.getElementById(id), { type, data: { labels, datasets },
+    options: { responsive: true, maintainAspectRatio: false, scales, plugins: { legend: { labels: { color: '#94a3b8' } } } } });
+}
+const series = (text, points, color) => ({ label: text, data: points.map(p => p.value), backgroundColor: color, borderColor: color, tension: 0.3 });
+const names = points => points.map(p => label(p.label));
+
+(async () => {
+  try {
+    const s = await API.get('/dashboard/stats');
+    document.getElementById('stats').innerHTML = [
+      card('👥', 'green', 'Total members', s.totalMembers, `${s.activeMembers} active`),
+      card('📅', 'blue', 'Total bookings', s.totalBookings, `${s.pendingRequests} waiting for approval`),
+      card('🕒', 'teal', "Today's bookings", s.todayBookings),
+      card('⏭️', 'purple', 'Upcoming', s.upcomingBookings, 'confirmed'),
+      card('🏁', 'green', 'Completed', s.completedBookings),
+      card('✖️', 'red', 'Cancelled', s.cancelledBookings),
+      card('🧮', 'blue', 'Booking value', money(s.totalBookingValue), 'confirmed + completed'),
+      card('💰', 'green', 'Collected', money(s.amountCollected), 'after refunds'),
+      card('⚠️', 'orange', 'Pending payments', money(s.pendingPayments)),
+      card('🧾', 'red', 'Expenses', money(s.totalExpenses)),
+      card('📈', 'teal', 'Net income', money(s.netIncome), 'collected − expenses'),
+      card('✅', 'purple', 'Attendance', s.attendanceRate + '%', `${s.attendancePresent} present · ${s.attendanceAbsent} absent`)
+    ].join('');
+    chart('daily', 'line', names(s.dailyRevenue), [series('Collected', s.dailyRevenue, '#10b981'), series('Expenses', s.dailyExpenses, '#ef4444')], true);
+    chart('monthly', 'bar', names(s.monthlyRevenue), [series('Collected', s.monthlyRevenue, '#10b981'), series('Expenses', s.monthlyExpenses, '#ef4444')], true);
+    chart('trend', 'bar', names(s.bookingTrend), [series('Bookings', s.bookingTrend, '#3b82f6')]);
+    if (s.paymentMethods.length) {
+      chart('methods', 'doughnut', names(s.paymentMethods),
+        [{ data: s.paymentMethods.map(p => p.value), backgroundColor: ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#64748b'], borderColor: 'transparent' }]);
+    } else {
+      document.getElementById('methods').parentElement.textContent = 'No payments recorded yet.';
+    }
+    document.getElementById('recent').innerHTML = s.recentBookings.length ? s.recentBookings.map(b => `<tr>
+      <td class="text-muted">${esc(b.reference)}</td><td class="fw-600">${esc(b.memberName)}</td><td>${fmtDate(b.date)}</td>
+      <td>${fmtTime(b.startTime)} – ${fmtTime(b.endTime)}</td><td class="text-accent fw-600">${money(b.amount)}</td>
+      <td>${badge(b.status)}</td><td>${badge(b.paymentStatus)}</td></tr>`).join('') : row(7, 'No bookings yet');
+  } catch (e) {
+    document.getElementById('stats').innerHTML = `<div class="table-message">${esc(e.message)}</div>`;
+    document.getElementById('recent').innerHTML = row(7, e.message);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Expenses – TURF-BALLERS</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+<main id="page">
+  <div class="table-toolbar">
+    <div class="input-group"><span class="input-icon">🔍</span><input class="form-control" id="search" placeholder="Search description…" aria-label="Search"/></div>
+    <select class="form-control" id="category" style="width:180px" aria-label="Category"></select>
+    <input class="form-control" type="date" id="from" style="width:165px" aria-label="From date"/>
+    <input class="form-control" type="date" id="to" style="width:165px" aria-label="To date"/>
+    <label class="text-muted"><input type="checkbox" id="voided"/> Show voided</label>
+  </div>
+  <div class="table-container card"><table>
+    <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Method</th><th>Amount</th><th>Notes</th><th>Actions</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="pagination" id="pages"></div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+adminLayout('Expenses', 'Voided entries stay on record but leave the totals', '<button class="btn btn-primary" id="add">➕ Add Expense</button>');
+const CATEGORIES = ['MAINTENANCE', 'ELECTRICITY', 'WATER', 'SALARY', 'RENT', 'EQUIPMENT', 'MARKETING', 'OTHER'];
+let page = 0, current = [];
+const $ = id => document.getElementById(id);
+$('category').innerHTML = '<option value="">All Categories</option>' + CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+
+function load() {
+  fillTable($('rows'), 7, async () => {
+    const result = await API.get('/expenses', { search: $('search').value, category: $('category').value,
+      from: $('from').value, to: $('to').value, includeVoided: $('voided').checked, page });
+    current = result.content;
+    pager($('pages'), result, p => { page = p; load(); });
+    return current;
+  }, e => `<tr><td>${fmtDate(e.date)}</td><td class="fw-600">${esc(e.description)}</td><td>${badge(e.category)}</td>
+    <td>${esc(label(e.paymentMethod))}</td><td class="fw-600 text-danger">${money(e.amount)}</td>
+    <td class="text-muted">${esc(e.voided ? 'VOIDED: ' + (e.voidReason || 'no reason given') : e.notes || '—')}</td>
+    <td>${e.voided ? '' : `<div class="row-actions"><button class="btn btn-secondary btn-sm" data-action="edit" data-id="${e.id}">Edit</button>
+      <button class="btn btn-danger btn-sm" data-action="remove" data-id="${e.id}">Void</button></div>`}</td></tr>`, 'No expenses found');
+}
+
+function expenseForm(e = {}) {
+  formModal(e.id ? 'Edit expense' : 'Add expense',
+    `${field('description', 'Description', 'type="text" required maxlength="200"', e.description)}
+     <div class="grid-2">${field('amount', 'Amount (₹)', 'type="number" step="0.01" min="0.01" required', e.amount)}
+     ${field('date', 'Date', `type="date" required max="${today()}"`, e.date || today())}</div>
+     <div class="grid-2">${select('category', 'Category', CATEGORIES, e.category || 'MAINTENANCE')}
+     ${select('paymentMethod', 'Paid by', ['CASH', 'UPI', 'CARD', 'BANK_TRANSFER', 'OTHER'], e.paymentMethod || 'CASH')}</div>
+     ${field('notes', 'Notes', 'type="text" maxlength="500"', e.notes || '')}`,
+    'Save', async data => {
+      if (e.id) await API.put('/expenses/' + e.id, data); else await API.post('/expenses', data);
+      toast('Expense saved');
+      load();
+    });
+}
+
+const find = id => current.find(x => x.id === Number(id));
+actions($('rows'), {
+  edit: id => expenseForm(find(id)),
+  remove: id => formModal('Void expense',
+    `<p class="mb-16">${esc(find(id).description)} · ${money(find(id).amount)}</p>` + field('reason', 'Reason', 'type="text" required maxlength="200"'),
+    'Void expense', async data => { await API.del('/expenses/' + id, data); toast('Expense voided'); load(); })
+});
+$('add').onclick = () => expenseForm();
+$('search').oninput = debounce(() => { page = 0; load(); });
+['category', 'from', 'to', 'voided'].forEach(id => $(id).onchange = () => { page = 0; load(); });
+load();
+</script>
+</body>
+</html>

@@ -1042,3 +1042,41 @@ td { padding: 14px 16px; color: var(--text-primary); vertical-align: middle; }
   margin-top: 2px;
 }
 
+
+/* ============================================================
+   MANAGEMENT APP ADDITIONS
+   ============================================================ */
+.table-message { text-align: center; padding: 36px; color: var(--text-muted); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn:disabled, .page-btn:disabled, .login-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.menu-toggle { display: none; }
+.modal { max-width: 620px; }
+.modal .table-container { margin-top: 12px; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-bottom: 16px; font-size: 14px; }
+.public-wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 60px; }
+.public-wrap .card { padding: 24px; margin-bottom: 20px; }
+.public-wrap h1 { font-family: 'Outfit', sans-serif; }
+.slot-block.selected { border-color: var(--success); background: rgba(16,185,129,0.22); }
+.slot-block.taken { opacity: 0.45; }
+button.slot-block { font: inherit; color: inherit; text-align: left; }
+.hp-field { position: absolute; left: -9999px; }
+.receipt table td { padding: 6px 12px 6px 0; }
+.chart-box { position: relative; height: 260px; }
+
+@media (max-width: 768px) {
+  .menu-toggle { display: inline-flex; }
+  .topbar { height: auto; min-height: var(--topbar-height); gap: 8px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+  .detail-grid { grid-template-columns: 1fr; }
+}
+
+@media print {
+  body { background: #fff !important; color: #000 !important; }
+  body > *:not(.modal-overlay) { display: none !important; }
+  .modal-overlay { position: static; background: none; backdrop-filter: none; }
+  .modal { box-shadow: none; border: none; background: #fff; max-height: none; width: 100%; transform: none; }
+  .modal-footer, .modal-close { display: none; }
+  .receipt, .receipt td { color: #000; }
+}
+/* Let flex and grid children shrink so wide tables and charts scroll inside their card */
+.main-content, .page-body, .grid-2 > *, .stats-grid > * { min-width: 0; }
+@media (max-width: 768px) { .table-toolbar .form-control, .table-toolbar .input-group { width: 100% !important; max-width: 100% !important; } .table-toolbar { flex-wrap: wrap; } }

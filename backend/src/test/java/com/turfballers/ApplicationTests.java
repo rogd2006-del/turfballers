@@ -146,6 +146,23 @@ class ApplicationTests {
     }
 
     @Test
+    void changingThePasswordRevokesOldSignIns() throws Exception {
+        String next = "Another-Test-Password-2";
+        assertThat(admin("POST", "/api/auth/change-password",
+                Map.of("currentPassword", "wrong-one", "newPassword", next)).status).isEqualTo(400);
+        assertThat(admin("POST", "/api/auth/change-password",
+                Map.of("currentPassword", PASSWORD, "newPassword", "\u00e9".repeat(40))).status).isEqualTo(400);
+        assertThat(admin("POST", "/api/auth/change-password",
+                Map.of("currentPassword", PASSWORD, "newPassword", next)).status).isEqualTo(204);
+        assertThat(admin("GET", "/api/auth/me", null).status).isEqualTo(401);
+        assertThat(login(PASSWORD).status).isEqualTo(401);
+
+        token = login(next).body.get("token").asText();
+        assertThat(admin("POST", "/api/auth/change-password",
+                Map.of("currentPassword", next, "newPassword", PASSWORD)).status).isEqualTo(204);
+    }
+
+    @Test
     void passwordIsStoredHashed() {
         String hash = db.queryForObject("SELECT password_hash FROM admin_users", String.class);
         assertThat(hash).startsWith("$2").doesNotContain(PASSWORD);
